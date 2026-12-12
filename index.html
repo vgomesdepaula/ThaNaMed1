@@ -84,6 +84,7 @@ input[type=checkbox]{width:auto;accent-color:var(--pri)}textarea{min-height:70px
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
 const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),par=s=>{const[y,m,d]=s.split('-');return new Date(y,m-1,d)},TD=iso(new Date());
@@ -106,7 +107,7 @@ const def=()=>({cfg:{titulo:'MENTORIA ENEM',nome:'',curso:'',uni:'',enem:'2027-1
 sim:[],red:[],blocks:[],err:[],hab:['Ingesta de Água (Meta Diária)','15 Páginas de Leitura','7-8h de Sono','Atividade Física'].map(n=>({n,d:Array(7).fill(0)})),tasks:[[],[],[],[],[],[],[]],notes:'',ci:{},cr:{},cd:{},cm:TD.slice(0,7),liv:MS.map(()=>({})),chk:Object.entries(CH).flatMap(([m,t])=>t.split('|').map(x=>({m,t:x,c:[0,0,0]})))});
 
 /* ===== Sincronização em tempo real via Firebase ===== */
-let DB={users:{},session:localStorage.getItem('tnm_sess')||null},S=def(),ME=null,VW=null,AT='in',AUE='',AF={n:'',u:''},DELARM='',READY=false;
+let DB={users:{},session:null},S=def(),ME=null,VW=null,AT='in',AUE='',AF={n:'',u:''},DELARM='',READY=false;
 
 const firebaseConfig = {
   apiKey: "AIzaSyAvKRB0qg2rrAZekCE8RLUowBESR-Tea_s",
@@ -121,39 +122,51 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const dbRef = firebase.database().ref('thanamed_users');
 
-const pers = () => {
-  try {
-    if (DB.session) localStorage.setItem('tnm_sess', DB.session);
-    else localStorage.removeItem('tnm_sess');
-    dbRef.set(DB.users);
-  } catch(e) { console.error(e); }
-};
-const save = () => { if(ME) ME.last = Date.now(); pers(); };
-
-const load=u=>{S=Object.assign(def(),u.data||{});S.liv=Array.from({length:12},(_,i)=>(S.liv&&S.liv[i])||{});u.data=S},boot=()=>{ME=DB.users[DB.session]||null;VW=ME;if(ME)load(ME)};
-const hx=async(p,sl)=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(sl+':'+p));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
-const mk=async(name,u,p,role)=>{const sl=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');DB.users[u]={u,name,role,salt:sl,hash:await hx(p,sl),created:Date.now(),last:0,data:def()}};
-const chkNew=(n,u,p,c)=>!n?'Informe o nome.':!/^[a-z0-9._-]{3,20}$/.test(u)?'Usuário: 3 a 20 caracteres (letras minúsculas, números, . - _).':p.length<6?'A senha precisa ter ao menos 6 caracteres.':p!=c?'As senhas não coincidem.':DB.users[u]?'Esse usuário já existe.':'';
-const authView=()=>{if(!READY)return `<div class="au card"><div class=m>Conectando ao banco de dados...</div></div>`;const f=!Object.keys(DB.users).length,up=f||AT=='up';return `<div class="au card"><div class=lg style="padding:0 0 12px"><i class=lgo>${logoHTML()}</i><div>ThaNaMed<small>Painel de estudos</small></div></div><h3>${f?'Criar conta de gerente':up?'Criar conta':'Entrar'}</h3>${up?`<label>Nome<input data-q=n value="${E(AF.n)}"></label>`:''}<label>Usuário<input data-q=u autocomplete=username value="${E(AF.u)}"></label><label>Senha<input data-q=p type=password></label>${up?'<label>Confirmar senha<input data-q=c type=password></label>':''}${AUE?`<div class=er>${E(AUE)}</div>`:''}<button class=b style="width:100%" data-au=${up?'up':'in'}>${up?'Criar conta':'Entrar'}</button>${f?'<div class=m style="margin-top:10px">A primeira conta criada é a do gerente.</div>':`<div class=m style="margin-top:10px">${up?'Já tem conta? <a data-au=tab data-t=in>Entrar</a>':'Não tem conta? <a data-au=tab data-t=up>Criar conta</a>'}</div>`}</div>`};
-const authAct=async(a,t)=>{const bx=t.closest('.au,.ad'),q=(n,raw)=>{const e=bx&&bx.querySelector('[data-q='+n+']'),x=e?e.value:'';return raw?x:x.trim()},bk=()=>document.querySelector('[data-q=bk]');
-if(a=='tab'){AT=t.dataset.t;AUE='';R();return}
-if(a=='out'){DB.session=null;pers();ME=VW=null;AUE='';R();return}
-if(a=='in'||a=='up'){AF={n:q('n'),u:q('u').toLowerCase()};const u=AF.u;
-if(a=='in'){const x=DB.users[u];if(!x||await hx(q('p',1),x.salt)!=x.hash){AUE='Usuário ou senha incorretos.';R();return}DB.session=u}
-else{const f=!Object.keys(DB.users).length,er=chkNew(AF.n,u,q('p',1),q('c',1));if(er){AUE=er;R();return}await mk(AF.n,u,q('p',1),f?'admin':'aluno');DB.session=u}
-AUE='';AF={n:'',u:''};boot();ME.last=Date.now();pers();v='home';R();return}
+const auth=firebase.auth(),rtd=p=>firebase.database().ref(p),newCode=()=>String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
+let ADMSG='';const am=m=>{ADMSG=m;const e=document.getElementById('am');if(e)e.textContent=m};
+let AUTHU=null,ISADM=null,APPR=null,REQ=undefined,REQS={},AUM='',LS=[],MKADM=0;
+/* Cada conta = thanamed_users/<uid>. Aluno só lê/grava o próprio nó; só o gerente ouve thanamed_users inteiro. */
+const pers=k=>{try{const u=k||(VW||ME||{}).u;if(u&&DB.users[u])dbRef.child(u).set(DB.users[u])}catch(e){console.error(e)}};
+const save=()=>{if(ME)ME.last=Date.now();pers()};
+const mg=d=>{const b=def(),c=d.cfg||{},x=Object.assign(b,d);x.cfg=Object.assign(def().cfg,c);x.cfg.meta=Object.assign(def().cfg.meta,c.meta||{});x.cfg.lists=Object.assign(def().cfg.lists,c.lists||{});return x};
+const load=u=>{S=mg(u.data||{});S.liv=Array.from({length:12},(_,i)=>(S.liv&&S.liv[i])||{});u.data=S},boot=()=>{ME=DB.users[DB.session]||null;VW=ME;if(ME){ME.role=ISADM?'admin':'aluno';load(ME)}};
+const norm=u=>{if(u&&u.data){u.data.liv=Array.from({length:12},(_,i)=>(u.data.liv&&u.data.liv[i])||{});if(!u.data.tasks)u.data.tasks=[[],[],[],[],[],[],[]];else for(let i=0;i<7;i++)if(!u.data.tasks[i])u.data.tasks[i]=[]}};
+const aerr=e=>({'auth/invalid-credential':'E-mail ou senha incorretos.','auth/wrong-password':'E-mail ou senha incorretos.','auth/user-not-found':'E-mail ou senha incorretos.','auth/invalid-email':'E-mail inválido.','auth/email-already-in-use':'Este e-mail já tem cadastro. Entre com a sua senha.','auth/weak-password':'A senha precisa ter ao menos 6 caracteres.','auth/network-request-failed':'Sem conexão. Tente de novo.','auth/too-many-requests':'Muitas tentativas. Aguarde um pouco.'}[e.code]||'Não foi possível concluir ('+(e.code||e.message)+').');
+const lon=(r,cb)=>{r.on('value',cb,e=>{AUE=aerr(e);R()});LS.push(r)},detach=()=>{LS.forEach(r=>r.off());LS=[]};
+const usersSnap=s=>{DB.users=s.val()||{};Object.values(DB.users).forEach(norm);const cv=VW?VW.u:null;boot();if(cv&&DB.users[cv]&&ME&&ME.role=='admin'){VW=DB.users[cv];load(VW)}
+if(ISADM&&AUTHU&&!DB.users[AUTHU.uid]&&!MKADM){MKADM=1;dbRef.child(AUTHU.uid).set({u:AUTHU.uid,name:AUTHU.displayName||AUTHU.email.split('@')[0],email:AUTHU.email,role:'admin',created:Date.now(),last:Date.now(),data:def()})}R()};
+const AUH=()=>`<div class=lg style="padding:0 0 12px"><i class=lgo>${logoHTML()}</i><div>ThaNaMed<small>Painel de estudos</small></div></div>`,AUX=()=>(AUE?`<div class=er>${E(AUE)}</div>`:'')+(AUM?`<div class=m style="color:var(--ok);font-weight:600;margin:6px 0">${E(AUM)}</div>`:'');
+const waitView=()=>{const r=REQ,bad=r&&r.status=='recusado',ok=r&&r.status=='confirmado';return `<div class="au card">${AUH()}<h3>${bad?'Solicitação recusada':'Aguardando liberação'}</h3>`+(!r?`<div class=m>Não encontramos a sua solicitação de acesso.</div>${AUX()}<button class=b style="width:100%;margin-top:10px" data-au=resend>Enviar solicitação</button>`:bad?`<div class=m>O gerente não liberou este cadastro. Fale com ele para mais informações.</div>`:`<div class=m>Olá, ${E(r.name)}! Seu cadastro (${E(r.email)}) foi enviado ao gerente. Quando ele aprovar, o acesso abre automaticamente.</div>${ok?'<div style="margin:12px 0"><span class="pill ok">Código confirmado</span> <span class=m>Aguardando a aprovação.</span></div>':`<label style="margin-top:12px">Código enviado pelo gerente<input data-q=cd inputmode=numeric maxlength=6 autocomplete=one-time-code></label>${AUX()}<button class=b style="width:100%" data-au=code>Confirmar código</button>`}`)+`<div class=m style="margin-top:12px"><a data-au=out>Sair</a></div></div>`};
+const authView=()=>{if(!READY)return `<div class="au card"><div class=m>Conectando ao banco de dados...</div></div>`;
+if(AUTHU){const ld=ISADM===null||(ISADM&&!ME)||(!ISADM&&(APPR===null||(APPR&&!ME)||(!APPR&&REQ===undefined)));return ld?`<div class="au card">${AUH()}<div class=m>Carregando sua conta...</div><div class=m style="margin-top:12px"><a data-au=out>Sair</a></div></div>`:waitView()}
+const up=AT=='up';return `<div class="au card">${AUH()}<h3>${up?'Criar conta':'Entrar'}</h3>${up?`<label>Nome<input data-q=n value="${E(AF.n)}"></label>`:''}<label>E-mail<input data-q=e type=email autocomplete=email value="${E(AF.u)}"></label><label>Senha<input data-q=p type=password autocomplete="${up?'new-password':'current-password'}"></label>${up?'<label>Confirmar senha<input data-q=c type=password autocomplete=new-password></label>':''}${AUX()}<button class=b style="width:100%" data-au=${up?'up':'in'}>${up?'Criar conta':'Entrar'}</button><div class=m style="margin-top:10px">${up?'Já tem conta? <a data-au=tab data-t=in>Entrar</a>':'Não tem conta? <a data-au=tab data-t=up>Criar conta</a> · <a data-au=reset>Esqueci a senha</a>'}</div>${up?'<div class=m style="margin-top:6px">Depois de criar a conta, o gerente precisa liberar o seu acesso.</div>':''}</div>`};
+const authAct=async(a,t)=>{const bx=t.closest('.au,.ad'),q=(n,raw)=>{const e=bx&&bx.querySelector('[data-q='+n+']'),x=e?e.value:'';return raw?x:x.trim()},bk=()=>document.querySelector('[data-q=bk]'),uid=AUTHU&&AUTHU.uid;
+if(a=='tab'){AT=t.dataset.t;AUE=AUM='';R();return}
+if(a=='out'){await auth.signOut();return}
+if(a=='in'||a=='up'||a=='reset'){AF={n:q('n'),u:q('e').toLowerCase()};const em=AF.u,p=q('p',1);AUE=AUM='';
+try{if(a=='reset'){if(!em)AUE='Informe seu e-mail.';else{await auth.sendPasswordResetEmail(em);AUM='Enviamos um link de redefinição para o seu e-mail.'}R();return}
+if(a=='in')await auth.signInWithEmailAndPassword(em,p);
+else{const er=!AF.n?'Informe o seu nome.':p.length<6?'A senha precisa ter ao menos 6 caracteres.':p!=q('c',1)?'As senhas não coincidem.':'';if(er){AUE=er;R();return}
+const c=await auth.createUserWithEmailAndPassword(em,p);await c.user.updateProfile({displayName:AF.n});await rtd('thanamed_requests/'+c.user.uid).set({uid:c.user.uid,name:AF.n,email:em,code:newCode(),created:Date.now(),status:'pendente'})}
+AF={n:'',u:''};v='home'}catch(e){AUE=aerr(e);R()}return}
+if(a=='code'){if(REQ&&q('cd')==String(REQ.code))await rtd('thanamed_requests/'+uid+'/status').set('confirmado');else{AUE='Código incorreto.';R()}return}
+if(a=='resend'){await rtd('thanamed_requests/'+uid).set({uid,name:AUTHU.displayName||AUTHU.email.split('@')[0],email:AUTHU.email,code:newCode(),created:Date.now(),status:'pendente'});return}
 if(!ME)return;
 if(a=='mexp'){bk().value=JSON.stringify({data:S});return}
-if(a=='mimp'){try{const p=JSON.parse(bk().value),d=Object.assign(def(),p.data||p);Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,d);save();R()}catch(e){bk().value='JSON inválido.'}return}
+if(a=='mimp'){try{const p=JSON.parse(bk().value),d=mg(p.data||p);Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,d);save();R()}catch(e){bk().value='JSON inválido.'}return}
 if(ME.role!='admin')return;
-if(a=='open'){VW=DB.users[t.dataset.u];load(VW);v='home';R();return}
+const k=t.dataset.u;
+if(a=='open'){VW=DB.users[k];load(VW);v='home';R();return}
 if(a=='back'){VW=ME;load(ME);v='adm';R();return}
-if(a=='mk'){const n=q('nn'),u=q('nu').toLowerCase(),p=q('np',1),er=chkNew(n,u,p,p);if(er){AUE=er;R();return}await mk(n,u,p,q('nr')=='Gerente'?'admin':'aluno');pers();AUE='';R();return}
-if(a=='rp'){const x=DB.users[q('ru')],p=q('rpw',1);if(x&&p.length>=6){x.salt=x.salt+'x';x.hash=await hx(p,x.salt);pers();R()}return}
-if(a=='del'){const u=t.dataset.u;if(DELARM==u){delete DB.users[u];DELARM='';pers()}else DELARM=u;R();return}
+if(a=='wa'){const r=REQS[k],m='Olá, '+r.name+'! Seu código de liberação do ThaNaMed é *'+r.code+'*. Entre no app, informe este código na tela "Aguardando liberação" e aguarde a aprovação do seu acesso.';try{await navigator.clipboard.writeText(m);const o=t.textContent;t.textContent='Copiado!';setTimeout(()=>t.textContent=o,1500)}catch(e){prompt('Copie a mensagem:',m)}return}
+if(a=='ok'){const r=REQS[k];if(!r)return;const up={};up['thanamed_approved/'+k]=true;if(!DB.users[k])up['thanamed_users/'+k]={u:k,name:r.name,email:r.email,role:'aluno',created:Date.now(),last:0,data:def()};up['thanamed_requests/'+k]=null;await rtd('').update(up);return}
+if(a=='no'){await rtd('thanamed_requests/'+k+'/status').set('recusado');return}
+if(a=='del'){if(DELARM==k){DELARM='';await rtd('').update({['thanamed_users/'+k]:null,['thanamed_approved/'+k]:null})}else{DELARM=k;R()}return}
 if(a=='exp'){bk().value=JSON.stringify({users:DB.users});try{navigator.clipboard.writeText(bk().value)}catch(e){}return}
-if(a=='imp'){try{const p=JSON.parse(bk().value);Object.assign(DB.users,p.users);pers();boot();R()}catch(e){bk().value='JSON inválido.'}return}
-if(a=='impu'){try{const p=JSON.parse(bk().value);DB.users[t.dataset.u].data=Object.assign(def(),p.data||p);pers();R()}catch(e){bk().value='Cole aqui o JSON exportado pelo aluno.'}}};
+if(a=='imp'){try{const p=JSON.parse(bk().value),nm=x=>String(x||'').trim().toLowerCase(),us=Object.values(DB.users),up={},miss=[];let n=0;
+Object.entries(p.users||{}).forEach(([key,o])=>{if(!o||!o.data)return;const x=DB.users[key]||us.find(y=>nm(y.name)==nm(o.name)||nm(y.email)==nm(o.email)||nm(y.email).split('@')[0]==nm(o.u||key));if(x){up['thanamed_users/'+x.u+'/data']=mg(o.data);n++}else miss.push(o.name||key)});
+if(n)await rtd('').update(up);am(n+' conta(s) importada(s).'+(miss.length?' Sem conta correspondente: '+miss.join(', ')+'. Peça para criarem conta e use "Importar dados" na linha deles.':''))}catch(e){am('JSON inválido.')}return}
+if(a=='impu'){try{const p=JSON.parse(bk().value);await dbRef.child(k+'/data').set(mg(p.data||p));am('Dados importados.')}catch(e){am('Cole aqui o JSON exportado pelo aluno (versão antiga ou nova).')}}};
 document.addEventListener('keydown',e=>{const b=e.key=='Enter'&&e.target.closest('.au');if(b)b.querySelector('.b').click()});
 let v='home',FL={a:'',b:'',p:'',di:'',df:'',et:'hoje'};
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0,pc=(a,b)=>b?Math.round(a/b*100):0,f1=n=>(Math.round(n*10)/10).toString().replace('.',',');
@@ -243,7 +256,7 @@ ${ms.map(m=>`<details class=card data-m="${E(m)}" ${OPEN[m]?'open':''}><summary>
 const IP={home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',crono:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',sim:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',red:'<path d="M4 20l4-1 11-11-3-3L5 16z"/>',errNAT:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"/>',errMAT:'<path d="M18 5H6l6 7-6 7h12"/>',errHUM:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',errLING:'<path d="M4 5h16v11H9l-5 4z"/>',plan:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',liv:'<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19V5"/>',chk:'<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',cfg:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',adm:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0112 0M16 4a3.5 3.5 0 010 7M18 20a6 6 0 00-3-5"/>'},ic=k=>`<svg viewBox="0 0 24 24">${IP[k]}</svg>`,GC={Naturezas:'#16a34a',Matemática:'#2563eb',Humanas:'#f59e0b',Linguagens:'#db2777',Redação:'#7c3aed',Rotina:'#0d9488'};
 const GP=[['',['home']],['Planejamento',['crono','plan','chk','liv']],['Acompanhamento',['sim','red']],['Caderno de erros',['errNAT','errMAT','errHUM','errLING']],['Sistema',['cfg']]];
 const SUB={home:'Visão geral do seu desempenho e rotina',crono:'Sua rotina fixa da semana',sim:'Registre e acompanhe seus cadernos',red:'Notas por competência e evolução',errNAT:'Revisão espaçada automática dos seus erros',errMAT:'Revisão espaçada automática dos seus erros',errHUM:'Revisão espaçada automática dos seus erros',errLING:'Revisão espaçada automática dos seus erros',plan:'Hábitos, tarefas e anotações da semana',liv:'Banco de repertórios · um livro por mês',chk:'Teoria, questões e revisão por assunto',cfg:'Metas e listas do seu planner',adm:'Acompanhe e gerencie todas as contas'};
-const R=()=>{applyPal();document.body.classList.toggle('na',!ME);if(!ME){$('#app').innerHTML=authView();return}const N=Object.fromEntries(PG),gp=GP.concat(ME.role=='admin'?[['Gerência',['adm']]]:[]);$('#nav').innerHTML=gp.map(([t,ks])=>(t?`<small>${t}</small>`:'')+ks.map(k=>`<button class="${k==v?'on':''}" data-a=${k}><span>${ic(k)}</span>${N[k]}</button>`).join('')).join('');$('#who').innerHTML=`<b>${E(ME.name)}</b><small>${ME.role=='admin'?'Gerente':'Aluno'} · @${E(ME.u)}</small><button class="b s" data-au=out style="margin-top:8px;width:100%">Sair</button>`;$('#app').innerHTML=(VW!=ME?`<div class=imp><span>Você está na conta de <b>${E(VW.name)}</b> (@${E(VW.u)})</span><button class=b data-au=back>Voltar ao painel do gerente</button></div>`:'')+V[v]().replace('</h2>','</h2><div class=sub>'+SUB[v]+'</div>')};
+const R=()=>{applyPal();document.body.classList.toggle('na',!ME);if(!ME){$('#app').innerHTML=authView();return}const N=Object.fromEntries(PG),gp=GP.concat(ME.role=='admin'?[['Gerência',['adm']]]:[]);$('#nav').innerHTML=gp.map(([t,ks])=>(t?`<small>${t}</small>`:'')+ks.map(k=>`<button class="${k==v?'on':''}" data-a=${k}><span>${ic(k)}</span>${N[k]}</button>`).join('')).join('');$('#who').innerHTML=`<b>${E(ME.name)}</b><small>${ME.role=='admin'?'Gerente':'Aluno'} · ${E(ME.email||'')}</small><button class="b s" data-au=out style="margin-top:8px;width:100%">Sair</button>`;$('#app').innerHTML=(VW!=ME?`<div class=imp><span>Você está na conta de <b>${E(VW.name)}</b> (${E(VW.email||'')})</span><button class=b data-au=back>Voltar ao painel do gerente</button></div>`:'')+V[v]().replace('</h2>','</h2><div class=sub>'+SUB[v]+'</div>')};
 const A={blk:o=>{if(!o.i||!o.f||tm(o.f)<=tm(o.i))return;const oa=o.m=='Outras atividades',nm=oa?(o.mx||'').trim():o.m;if(!nm)return;const bl={d:DS.indexOf(o.d),i:o.i,f:o.f,m:nm,ok:0};if(o.fm=='Disciplina / Estudo')bl.ex=false;else if(o.fm=='Atividade Extra / Rotina')bl.ex=true;S.blocks.push(bl)},sim:o=>{if(o.ac===''||!o.data)return;o.tu='h';S.sim.push(o)},red:o=>{if(!o.data)return;[1,2,3,4,5].forEach(n=>o['c'+n]=Math.min(200,+o['c'+n]||0));o.total=[1,2,3,4,5].reduce((s,n)=>s+o['c'+n],0);S.red.push(o)},
 err:o=>{if(!o.data||!o.ass)return;o.rev=revs(o.data);o.ck=Array(13).fill(0);S.err.push(o)},hab:o=>{if(o.n)S.hab.push({n:o.n,d:Array(7).fill(0)})},chk:o=>{if(o.t)S.chk.push({m:o.m,t:o.t,c:[0,0,0]})}};
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a],[data-add],[data-del],[data-ek],[data-et],[data-au],[data-lm],[data-fr],[data-br],[data-em],[data-pk],[data-tx],[data-fc]');if(!t)return;const d=t.dataset;if(d.au){authAct(d.au,t);return}if(d.fc!==undefined){FL.a=FL.b=FL.p=FL.di=FL.df='';R();return}if(d.pk!==undefined){S.cfg.paleta=d.pk;save();R();return}if(d.tx!==undefined){const bb=S.blocks[d.tx];bb.ex=!isXb(bb);save();R();return}if(d.br!==undefined){brandRef.remove();return}if(d.em!==undefined){FL['m'+d.ar]=d.em;R();return}if(d.lm!==undefined){LM=+d.lm;R();return}if(d.fr!==undefined){delete S.cfg.foto;save();R();return}
@@ -272,31 +285,17 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.matches||!t.matche
 document.addEventListener('change',e=>{const t=e.target;if(!t.matches||!t.matches('[data-brand]')||!t.files[0]||!ME||ME.role!='admin')return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const sc=Math.min(1,240/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*sc)),h=Math.max(1,Math.round(im.height*sc)),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);let u=c.toDataURL('image/webp',.92);if(u.indexOf('data:image/webp')!=0)u=c.toDataURL('image/png');brandRef.set(u)};im.src=fr.result};fr.readAsDataURL(t.files[0]);t.value=''});
 const mt=u=>{const d=u.data||{},sim=d.sim||[],rd=d.red||[],er=d.err||[],ck=d.chk||[],dom=er.filter(e=>e.ck.every(Boolean)).length,bt=ck.filter(c=>c.c.every(Boolean)).length,hb=(d.hab||[]).reduce((s,h)=>s+h.d.filter(Boolean).length,0);return{sim,n:sim.length,sp:avg(sim.map(x=>x.ac/.45)),rn:rd.length,ra:avg(rd.map(r=>r.total)),er:er.length,dom,bt,ct:ck.length,pts:sim.length*10+rd.length*10+dom*20+bt*5+hb*2}};
 V.adm=()=>{if(ME.role!='admin')return '<h2>Acesso restrito</h2>';const us=Object.values(DB.users);
-return `<h2>Contas e evolução</h2><div class=card><h3>Acompanhamento por conta</h3><div class=sc><table><tr><th>Conta</th><th>Simulados</th><th>Média</th><th>Últimos</th><th>Redações</th><th>Erros dom.</th><th>Assuntos</th><th>Pontos</th><th>Acesso</th><th></th></tr>${us.map(u=>{const m=mt(u);return `<tr><td><b>${E(u.name)}</b><div class=m>@${E(u.u)} · ${u.role=='admin'?'gerente':'aluno'}</div></td><td>${m.n}</td><td>${m.n?f1(m.sp)+'%':'–'}</td><td><div class=sp>${m.sim.slice(-8).map(x=>`<i style="height:${pc(x.ac,45)}%"></i>`).join('')}</div></td><td>${m.rn?m.rn+' · '+Math.round(m.ra):'–'}</td><td>${m.dom}/${m.er}</td><td>${m.bt}/${m.ct}</td><td><b>${m.pts}</b></td><td class=m>${u.last?new Date(u.last).toLocaleDateString('pt-BR'):'–'}</td><td style="white-space:nowrap"><button class=b data-au=open data-u=${u.u}>Abrir conta</button> <button class="b s" data-au=impu data-u=${u.u}>Importar dados</button>${u.u!=ME.u?` <button class="b s" data-au=del data-u=${u.u}>${DELARM==u.u?'Confirmar exclusão':'Excluir'}</button>`:''}</td></tr>`}).join('')}</table></div></div>
-<div class=g2><div class="card ad"><h3>Nova conta</h3><div class=g><label>Nome<input data-q=nn></label><label>Usuário<input data-q=nu></label><label>Senha<input data-q=np type=password></label><label>Perfil<select data-q=nr><option>Aluno</option><option>Gerente</option></select></label></div>${AUE?`<div class=er>${E(AUE)}</div>`:''}<button class=b data-au=mk>Criar conta</button></div>
-<div class="card ad"><h3>Redefinir senha</h3><div class=g><label>Conta<select data-q=ru>${us.map(u=>`<option value="${E(u.u)}">${E(u.name)} (@${E(u.u)})</option>`).join('')}</select></label><label>Nova senha<input data-q=rpw type=password></label></div><button class=b data-au=rp>Redefinir</button></div></div>
+return `<h2>Contas e evolução</h2><div class=card><h3>Solicitações de acesso${Object.keys(REQS||{}).length?' ('+Object.keys(REQS).length+')':''}</h3>${Object.keys(REQS||{}).length?`<div class=sc><table><tr><th>Nome</th><th>E-mail</th><th>Código</th><th>Status</th><th></th></tr>${Object.values(REQS).sort((a,b)=>a.created-b.created).map(r=>`<tr><td><b>${E(r.name)}</b><div class=m>${new Date(r.created).toLocaleDateString('pt-BR')}</div></td><td>${E(r.email)}</td><td><b>${E(r.code)}</b></td><td>${pill(r.status=='confirmado'?'Código confirmado':r.status=='recusado'?'Recusado':'Pendente',r.status=='confirmado'?true:r.status=='recusado'?false:null)}</td><td style="white-space:nowrap"><button class="b s" data-au=wa data-u=${r.uid}>Copiar mensagem</button> <button class=b data-au=ok data-u=${r.uid}>Aprovar</button> <button class="b s" data-au=no data-u=${r.uid}>Recusar</button></td></tr>`).join('')}</table></div>`:'<span class=m>Nenhuma solicitação no momento.</span>'}</div>
+<div class=card><h3>Acompanhamento por conta</h3><div class=sc><table><tr><th>Conta</th><th>Simulados</th><th>Média</th><th>Últimos</th><th>Redações</th><th>Erros dom.</th><th>Assuntos</th><th>Pontos</th><th>Acesso</th><th></th></tr>${us.map(u=>{const m=mt(u);return `<tr><td><b>${E(u.name)}</b><div class=m>${E(u.email||'')} · ${u.role=='admin'?'gerente':'aluno'}</div></td><td>${m.n}</td><td>${m.n?f1(m.sp)+'%':'–'}</td><td><div class=sp>${m.sim.slice(-8).map(x=>`<i style="height:${pc(x.ac,45)}%"></i>`).join('')}</div></td><td>${m.rn?m.rn+' · '+Math.round(m.ra):'–'}</td><td>${m.dom}/${m.er}</td><td>${m.bt}/${m.ct}</td><td><b>${m.pts}</b></td><td class=m>${u.last?new Date(u.last).toLocaleDateString('pt-BR'):'–'}</td><td style="white-space:nowrap"><button class=b data-au=open data-u=${u.u}>Abrir conta</button> <button class="b s" data-au=impu data-u=${u.u}>Importar dados</button>${u.u!=ME.u?` <button class="b s" data-au=del data-u=${u.u}>${DELARM==u.u?'Confirmar exclusão':'Excluir'}</button>`:''}</td></tr>`}).join('')}</table></div></div>
 <div class=card><h3>Logo do aplicativo</h3><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><i class=lgo style="width:64px;height:64px">${logoHTML()}</i><label class="b s" style="cursor:pointer;flex-direction:row;color:var(--pri)">${BRAND?'Trocar logo':'Enviar logo'}<input type=file accept="image/*" data-brand hidden></label>${BRAND?'<button class="b s" data-br>Restaurar logo padrão</button>':''}</div><div class=m style="margin-top:8px">A logo fica salva na nuvem e aparece para todas as contas e na tela de login. Mantém a proporção original (até 240 px) e o fundo transparente.</div></div>
-<div class="card ad"><h3>Backup e importação</h3><textarea data-q=bk style="min-height:110px" placeholder="Exportar tudo mostra o JSON de todas as contas aqui. Para atualizar um aluno, cole o JSON exportado por ele e clique em Importar dados na linha dele."></textarea><div style="display:flex;gap:8px;margin-top:8px"><button class=b data-au=exp>Exportar tudo</button><button class="b s" data-au=imp>Importar tudo</button></div></div>`};
+<div class="card ad"><h3>Backup e importação</h3><textarea data-q=bk style="min-height:110px" placeholder="Exportar tudo mostra o JSON das contas. Para migrar da versão antiga, cole o JSON exportado antes e clique em Importar tudo (casa por nome ou e-mail) ou em Importar dados na linha de um aluno."></textarea><div style="display:flex;gap:8px;margin-top:8px"><button class=b data-au=exp>Exportar tudo</button><button class="b s" data-au=imp>Importar tudo</button></div><div id=am class=m style="margin-top:8px">${E(ADMSG)}</div></div>`};
 
 // Sincronização automática em tempo real entre aparelhos
-dbRef.on('value', snap => {
-  READY = true;
-  DB.users = snap.val() || {};
-  Object.values(DB.users).forEach(u => {
-    if (u.data) {
-      u.data.liv = Array.from({length:12},(_,i)=>(u.data.liv&&u.data.liv[i])||{});
-      if (!u.data.tasks) u.data.tasks = [[],[],[],[],[],[],[]];
-      else for(let i=0; i<7; i++) if(!u.data.tasks[i]) u.data.tasks[i] = [];
-    }
-  });
-  const currentViewUser = VW ? VW.u : null;
-  boot();
-  if (currentViewUser && DB.users[currentViewUser] && ME && ME.role === 'admin') {
-    VW = DB.users[currentViewUser];
-    load(VW);
-  }
-  R();
-});
+auth.onAuthStateChanged(async u=>{detach();AUTHU=u;ISADM=null;APPR=null;REQ=undefined;REQS={};DB.users={};DB.session=u?u.uid:null;ME=VW=null;AUE=AUM='';MKADM=0;READY=true;if(!u)AT='in';R();if(!u)return;
+try{const x=await rtd('thanamed_admins/'+u.uid).once('value');if(AUTHU!==u)return;ISADM=x.val()===true}catch(err){ISADM=false}
+if(ISADM){rtd('thanamed_requests/'+u.uid).remove().catch(()=>{});lon(dbRef,usersSnap);lon(rtd('thanamed_requests'),sn=>{REQS=sn.val()||{};R()})}
+else{lon(rtd('thanamed_requests/'+u.uid),sn=>{REQ=sn.val();R()});lon(rtd('thanamed_approved/'+u.uid),sn=>{const ok=sn.val()===true;if(ok&&APPR!==true)lon(dbRef.child(u.uid),s2=>{DB.users=s2.val()?{[u.uid]:s2.val()}:{};Object.values(DB.users).forEach(norm);boot();R()});APPR=ok;R()})}
+R()});
 R();
 /* ===== PWA: ícones, manifest dinâmico, theme-color e service worker (não toca no Firebase) ===== */
 var _pw=0,_mu='';
