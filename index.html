@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <title>ThaNaMed</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e2dff3">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ThaNaMed">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="application-name" content="ThaNaMed">
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <style>
 :root{--bg:#e2dff3;--card:#fff;--inp:#fff;--tx:#13112b;--mut:#55537a;--nv:#2c2a4d;--pri:#be2a82;--hd:#be2a82;--soft:#fbd3e8;--lav:#e9e6f8;--ac:#5b3cd6;--ok:#16a34a;--bad:#dc2626;--bd:#c3bee0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -160,10 +167,10 @@ const PG=[['home','Início'],['crono','Cronograma'],['sim','Simulados'],['red','
 const V={};let LM=new Date().getMonth(),OPEN={};
 const LOGO='<svg viewBox="0 0 64 64" role="img" aria-label="ThaNaMed"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v10a9 9 0 0018 0V6"/><path d="M17 25v8c0 9-8 11-8 17"/><circle cx="9" cy="54" r="5"/></g><circle cx="8" cy="5" r="2.2" fill="currentColor"/><circle cx="26" cy="5" r="2.2" fill="currentColor"/><circle cx="9" cy="54" r="1.8" fill="currentColor"/><path d="M41 34c-1-7 2-12 8-14M47 34c0-6 3-9 8-9" fill="none" stroke="#8e2d7a" stroke-width="3" stroke-linecap="round"/><path d="M45 61C33 53 28 45 30 38c2-7 11-8 15-2 4-6 13-5 15 2 2 7-3 15-15 23z" fill="#8e2d7a"/><path d="M34 38c1-4 6-5 9-2" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.6" stroke-linecap="round"/><text x="45" y="50" text-anchor="middle" font-family="Plus Jakarta Sans,Arial,sans-serif" font-size="12" font-weight="800" fill="#fff">TA</text></svg>';
 document.querySelector('.lg .lgo').innerHTML=LOGO;
-let BRAND='';const logoHTML=()=>BRAND?`<img src="${BRAND}" alt="ThaNaMed">`:LOGO,applyBrand=()=>document.querySelectorAll('.lgo').forEach(e=>e.innerHTML=logoHTML());
+let BRAND='';const logoHTML=()=>BRAND?`<img src="${BRAND}" alt="ThaNaMed">`:LOGO,applyBrand=()=>{document.querySelectorAll('.lgo').forEach(e=>e.innerHTML=logoHTML());pwaSync()};
 const brandRef=firebase.database().ref('thanamed_brand/logo');brandRef.on('value',x=>{const u=x.val();BRAND=typeof u=='string'&&u.indexOf('data:image/')==0?u:'';applyBrand();if(ME&&v=='adm')R()});
 const isX=m=>GRP[m]=='Rotina'||(!GRP[m]&&!S.cfg.lists.mats.includes(m)),isXb=b=>typeof b.ex=='boolean'?b.ex:isX(b.m),colb=b=>isXb(b)?GC.Rotina:(GC[GRP[b.m]]||'#6b46e5');
-const applyPal=()=>document.documentElement.setAttribute('data-pal',(S&&S.cfg&&S.cfg.paleta)||'vinho');
+const applyPal=()=>{document.documentElement.setAttribute('data-pal',(S&&S.cfg&&S.cfg.paleta)||'vinho');syncTheme()};
 const PALS=[['vinho','Vinho & Lilás','#be2a82','#5b3cd6','#e2dff3'],['rosa','Rosa Quartzo & Lavanda','#bd4d83','#9272d6','#f4eaf1'],['marinho','Azul Marinho & Ciano','#0e7490','#1e3a8a','#e3ebf3'],['esmeralda','Verde Esmeralda & Grafite','#047857','#374151','#e4ebe7'],['indigo','Índigo & Ardósia','#4338ca','#475569','#e5e7f0']];
 
 const AN={NAT:'Ciências da Natureza',MAT:'Matemática',HUM:'Ciências Humanas',LING:'Linguagens'},CN={NAT:'Ciências da Natureza',MAT:'Matemática e Tecnologias',HUM:'Ciências Humanas',LING:'Linguagens e Códigos'},CL={NAT:'#15803d',MAT:'#1e6f8c',HUM:'#d97706',LING:'#8b2f7c'};
@@ -241,7 +248,7 @@ const A={blk:o=>{if(!o.i||!o.f||tm(o.f)<=tm(o.i))return;const oa=o.m=='Outras at
 err:o=>{if(!o.data||!o.ass)return;o.rev=revs(o.data);o.ck=Array(13).fill(0);S.err.push(o)},hab:o=>{if(o.n)S.hab.push({n:o.n,d:Array(7).fill(0)})},chk:o=>{if(o.t)S.chk.push({m:o.m,t:o.t,c:[0,0,0]})}};
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a],[data-add],[data-del],[data-ek],[data-et],[data-au],[data-lm],[data-fr],[data-br],[data-em],[data-pk],[data-tx],[data-fc]');if(!t)return;const d=t.dataset;if(d.au){authAct(d.au,t);return}if(d.fc!==undefined){FL.a=FL.b=FL.p=FL.di=FL.df='';R();return}if(d.pk!==undefined){S.cfg.paleta=d.pk;save();R();return}if(d.tx!==undefined){const bb=S.blocks[d.tx];bb.ex=!isXb(bb);save();R();return}if(d.br!==undefined){brandRef.remove();return}if(d.em!==undefined){FL['m'+d.ar]=d.em;R();return}if(d.lm!==undefined){LM=+d.lm;R();return}if(d.fr!==undefined){delete S.cfg.foto;save();R();return}
 if(d.a=='menu'){document.body.classList.toggle('mo');return}
-if(d.a=='theme'){const r=document.documentElement;r.dataset.theme=r.dataset.theme=='dark'?'light':'dark';return}
+if(d.a=='theme'){const r=document.documentElement;r.dataset.theme=r.dataset.theme=='dark'?'light':'dark';syncTheme();return}
 if(d.a){v=d.a;document.body.classList.remove('mo');R();scrollTo(0,0);return}
 if(d.et){FL.et=d.et;R();return}
 if(d.add){const fr=t.closest('.frm'),o={};fr.querySelectorAll('[data-f]').forEach(i=>o[i.dataset.f]=i.value.trim());
@@ -291,6 +298,20 @@ dbRef.on('value', snap => {
   R();
 });
 R();
+/* ===== PWA: ícones, manifest dinâmico, theme-color e service worker (não toca no Firebase) ===== */
+var _pw=0,_mu='';
+function ICON_SVG(){const x=LOGO.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" ').replace(/currentColor/g,'#6b1d5c');return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(x)}
+function syncTheme(){const m=document.querySelector('meta[name=theme-color]');if(m)m.content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#e2dff3'}
+function pwaPng(src,n){return new Promise(res=>{try{const im=new Image();im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),p=n*.14,a=n-2*p,sc=Math.min(a/im.width,a/im.height),w=im.width*sc,h=im.height*sc;x.fillStyle='#ffffff';x.fillRect(0,0,n,n);x.drawImage(im,(n-w)/2,(n-h)/2,w,h);res(c.toDataURL('image/png'))}catch(e){res('')}};im.onerror=()=>res('');im.src=src}catch(e){res('')}})}
+async function pwaSync(){const tk=++_pw,src=BRAND||ICON_SVG(),[p180,p192,p512]=await Promise.all([pwaPng(src,180),pwaPng(src,192),pwaPng(src,512)]);if(tk!=_pw)return;
+const set=(rel,href,type)=>{let l=document.querySelector('link[rel="'+rel+'"]');if(!l){l=document.createElement('link');l.rel=rel;document.head.appendChild(l)}if(type)l.type=type;l.href=href};
+set('icon',src,src.slice(5,src.indexOf(';')));set('apple-touch-icon',p180||src);
+const base=new URL('./',location.href).href,bg=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#e2dff3',
+ic=[p192&&{src:p192,sizes:'192x192',type:'image/png',purpose:'any maskable'},p512&&{src:p512,sizes:'512x512',type:'image/png',purpose:'any maskable'},!BRAND&&{src:src,sizes:'any',type:'image/svg+xml',purpose:'any'}].filter(Boolean),
+m={name:'ThaNaMed',short_name:'ThaNaMed',description:'Painel de estudos ThaNaMed',lang:'pt-BR',id:base,start_url:base,scope:base,display:'standalone',background_color:bg,theme_color:bg,icons:ic};
+try{const u=URL.createObjectURL(new Blob([JSON.stringify(m)],{type:'application/manifest+json'}));let l=document.querySelector('link[rel="manifest"]');if(!l){l=document.createElement('link');l.rel='manifest';document.head.appendChild(l)}l.href=u;if(_mu)URL.revokeObjectURL(_mu);_mu=u}catch(e){}}
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+pwaSync();syncTheme();
 </script>
 </body>
 </html>
