@@ -267,12 +267,16 @@ let ADMSG='';const am=m=>{ADMSG=m;const e=document.getElementById('am');if(e)e.t
 let AUTHU=null,ISADM=null,APPR=null,REQ=undefined,REQS={},AUM='',LS=[],MKADM=0;
 /* Cada conta = thanamed_users/<uid>. Aluno só lê/grava o próprio nó; só o gerente ouve thanamed_users inteiro. */
 const calcPts=d=>{d=d||{};const sim=d.sim||[],rd=d.red||[],er=d.err||[],ec=d.errChk||[],ck=d.chk||[],hb=d.hab||[];const dom=er.filter(e=>e.ck&&e.ck.every(Boolean)).length,domc=ec.filter(e=>e.ck&&e.ck.every(Boolean)).length,bt=ck.filter(x=>x.c&&x.c.every(Boolean)).length,hbc=hb.reduce((s,h)=>s+(h.d?h.d.filter(Boolean).length:0),0);const pts=sim.length*10+rd.length*10+(dom+domc)*20+bt*5+hbc*2;return{pts,lv:Math.floor(pts/100)+1,sim:sim.length,red:rd.length,dom:dom+domc,bt,hb:hbc}};
-let RANKING={};
-const syncRankNode=(uObj)=>{try{const target=uObj||VW||ME;if(!target||!target.u||!target.data)return;const cfg=target.data.cfg||{};if(!cfg.rankOn){rtd('thanamed_ranking/'+target.u).remove().catch(()=>{});return}const alias=String(cfg.rankAlias||'').trim()||'Anônimo';const st=calcPts(target.data);rtd('thanamed_ranking/'+target.u).set({u:target.u,name:alias,on:true,...st,updated:Date.now()}).catch(()=>{})}catch(e){}};
-const pers=k=>{try{const u=k||(VW||ME||{}).u;if(u&&DB.users[u]){dbRef.child(u).set(DB.users[u]);syncRankNode(DB.users[u])}}catch(e){console.error(e)}};
+let RANKING={},_lastRankSig='';
+const syncRankNode=(uObj,force)=>{try{const target=uObj||VW||ME;if(!target||!target.u||!target.data)return;const cfg=target.data.cfg||{};const alias=String(cfg.rankAlias||'').trim()||'Anônimo';const st=calcPts(target.data);const sig=target.u+'|'+(cfg.rankOn?1:0)+'|'+alias+'|'+st.pts+'|'+st.sim+'|'+st.red+'|'+st.dom+'|'+st.bt+'|'+st.hb;if(!force&&sig===_lastRankSig)return;_lastRankSig=sig;if(!cfg.rankOn){rtd('thanamed_ranking/'+target.u).remove().catch(()=>{});return}rtd('thanamed_ranking/'+target.u).set({u:target.u,name:alias,on:true,...st,updated:Date.now()}).catch(()=>{})}catch(e){}};
+const _persSnap={};
+const _snapUser=obj=>{const m={};if(!obj||typeof obj!='object')return m;Object.keys(obj).forEach(k=>{if(k=='data'&&obj.data&&typeof obj.data=='object'){Object.keys(obj.data).forEach(dk=>{if(dk=='cfg'&&obj.data.cfg&&typeof obj.data.cfg=='object'){Object.keys(obj.data.cfg).forEach(ck=>{m['data/cfg/'+ck]=JSON.stringify(obj.data.cfg[ck])})}else m['data/'+dk]=JSON.stringify(obj.data[dk])})}else m[k]=JSON.stringify(obj[k])});return m};
+const _setByPath=(root,path,val)=>{const ks=path.split('/');let cur=root;for(let i=0;i<ks.length-1;i++){if(!cur[ks[i]]||typeof cur[ks[i]]!='object')cur[ks[i]]={};cur=cur[ks[i]]}cur[ks.at(-1)]=val};
+const _getByPath=(root,path)=>path.split('/').reduce((cur,k)=>cur==null?undefined:cur[k],root);
+const pers=k=>{try{const u=k||(VW||ME||{}).u;if(u&&DB.users[u]){const obj=DB.users[u],cur=_snapUser(obj),prev=_persSnap[u];if(!prev){dbRef.child(u).set(obj);_persSnap[u]=cur}else{const patch={};Object.keys(cur).forEach(p=>{if(prev[p]!==cur[p]){const v=_getByPath(obj,p);patch[p]=v===undefined?null:v}});Object.keys(prev).forEach(p=>{if(!(p in cur))patch[p]=null});if(Object.keys(patch).length){dbRef.child(u).update(patch);_persSnap[u]=cur}}syncRankNode(obj)}}catch(e){console.error(e)}};
 const save=()=>{if(ME)ME.last=Date.now();pers()};
 const mg=d=>{const b=def(),c=d.cfg||{},x=Object.assign(b,d);x.cfg=Object.assign(def().cfg,c);x.cfg.meta=Object.assign(def().cfg.meta,c.meta||{});x.cfg.lists=Object.assign(def().cfg.lists,c.lists||{});return x};
-const load=u=>{S=mg(u.data||{});if(!Array.isArray(S.errChk))S.errChk=[];S.liv=Array.from({length:12},(_,i)=>normLivSlot(S.liv&&S.liv[i]));u.data=S;syncRankNode()},boot=()=>{ME=DB.users[DB.session]||null;VW=ME;if(ME){ME.role=ISADM?'admin':'aluno';load(ME)}};
+const load=u=>{S=mg(u.data||{});if(!Array.isArray(S.errChk))S.errChk=[];S.liv=Array.from({length:12},(_,i)=>normLivSlot(S.liv&&S.liv[i]));u.data=S;if(u&&u.u)_persSnap[u.u]=_snapUser(u)},boot=()=>{ME=DB.users[DB.session]||null;VW=ME;if(ME){ME.role=ISADM?'admin':'aluno';load(ME)}};
 const normLivSlot=x=>{if(!x)return[];if(Array.isArray(x))return x.filter(Boolean);if(x.tit||x.aut||x.eix||x.tot||x.lidas||x.tese||x.cit)return[x];return[]};
 const norm=u=>{if(u&&u.data){if(!Array.isArray(u.data.errChk))u.data.errChk=[];u.data.liv=Array.from({length:12},(_,i)=>normLivSlot(u.data.liv&&u.data.liv[i]));if(!u.data.tasks)u.data.tasks=[[],[],[],[],[],[],[]];else for(let i=0;i<7;i++)if(!u.data.tasks[i])u.data.tasks[i]=[]}};
 const aerr=e=>({'auth/invalid-credential':'E-mail ou senha incorretos.','auth/wrong-password':'E-mail ou senha incorretos.','auth/user-not-found':'E-mail ou senha incorretos.','auth/invalid-email':'E-mail inválido.','auth/email-already-in-use':'Este e-mail já tem cadastro. Entre com a sua senha.','auth/weak-password':'A senha precisa ter ao menos 6 caracteres.','auth/network-request-failed':'Sem conexão. Tente de novo.','auth/too-many-requests':'Muitas tentativas. Aguarde um pouco.'}[e.code]||'Não foi possível concluir ('+(e.code||e.message)+').');
@@ -484,7 +488,7 @@ if(d.ldel!==undefined){const[mi,bi]=d.ldel.split('-').map(Number);S.liv[mi].spli
 if(d.ldone!==undefined){const[mi,bi]=d.ldone.split('-').map(Number);const bk=S.liv[mi][bi];if(bk){bk.lidas=bk.tot||bk.lidas||'1';if(!bk.tot)bk.tot='1';save();R()}return}
 if(d.a=='menu'){const on=document.body.classList.toggle('mo');document.documentElement.style.overflow=on?'hidden':'';return}
 if(d.a=='theme'){const r=document.documentElement;r.dataset.theme=r.dataset.theme=='dark'?'light':'dark';syncTheme();return}
-if(d.a){CLRNARM=false;clearTimeout(_crnt);v=d.a;document.body.classList.remove('mo');document.documentElement.style.overflow='';R();scrollTo(0,0);return}
+if(d.a){CLRNARM=false;clearTimeout(_crnt);v=d.a;document.body.classList.remove('mo');document.documentElement.style.overflow='';if(v=='rank')rtd('thanamed_ranking').once('value').then(sn=>{RANKING=sn.val()||{};if(v=='rank')R()}).catch(()=>{});R();scrollTo(0,0);return}
 if(d.et){FL.et=d.et;R();return}
 if(d.add){const fr=t.closest('.frm'),o={};fr.querySelectorAll('[data-f]').forEach(i=>o[i.dataset.f]=i.value.trim());
 if(d.add=='task'){if(o.t)S.tasks[d.i].push({t:o.t,d:0})}else A[d.add](o);save();R();return}
@@ -528,8 +532,8 @@ return `<h2>Contas e evolução</h2><div class=card><h3>Solicitações de acesso
 // Sincronização automática em tempo real entre aparelhos
 auth.onAuthStateChanged(async u=>{detach();AUTHU=u;ISADM=null;APPR=null;REQ=undefined;REQS={};DB.users={};DB.session=u?u.uid:null;ME=VW=null;AUE=AUM='';MKADM=0;READY=true;if(!u)AT='in';R();if(!u)return;
 try{const x=await rtd('thanamed_admins/'+u.uid).once('value');if(AUTHU!==u)return;ISADM=x.val()===true}catch(err){ISADM=false}
-if(ISADM){rtd('thanamed_requests/'+u.uid).remove().catch(()=>{});lon(dbRef,usersSnap);lon(rtd('thanamed_requests'),sn=>{REQS=sn.val()||{};R()});lon(rtd('thanamed_ranking'),sn=>{RANKING=sn.val()||{};if(v=='rank')R()})}
-else{lon(rtd('thanamed_requests/'+u.uid),sn=>{REQ=sn.val();R()});lon(rtd('thanamed_approved/'+u.uid),sn=>{const ok=sn.val()===true;if(ok&&APPR!==true){lon(dbRef.child(u.uid),s2=>{DB.users=s2.val()?{[u.uid]:s2.val()}:{};Object.values(DB.users).forEach(norm);boot();R()});lon(rtd('thanamed_ranking'),sr=>{RANKING=sr.val()||{};if(v=='rank')R()})}APPR=ok;R()})}
+if(ISADM){rtd('thanamed_requests/'+u.uid).remove().catch(()=>{});lon(dbRef,usersSnap);lon(rtd('thanamed_requests'),sn=>{REQS=sn.val()||{};R()})}
+else{lon(rtd('thanamed_requests/'+u.uid),sn=>{REQ=sn.val();R()});lon(rtd('thanamed_approved/'+u.uid),sn=>{const ok=sn.val()===true;if(ok&&APPR!==true){lon(dbRef.child(u.uid),s2=>{DB.users=s2.val()?{[u.uid]:s2.val()}:{};Object.values(DB.users).forEach(norm);boot();R()})}APPR=ok;R()})}
 R()});
 R();
 /* ===== PWA: ícones, manifest dinâmico, theme-color e service worker (não toca no Firebase) ===== */
